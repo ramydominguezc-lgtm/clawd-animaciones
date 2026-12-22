@@ -1,6 +1,6 @@
 ---
 name: clawd-animaciones
-description: Generador de animaciones de Claude — pixel art de Clawd (poses medidas, motor por fotogramas, réplica desde código o video), efectos pixel art de temporada (nieve, luces, regalo, chispas, copo, barra) que se enciman sobre cualquier animación, MP4 listo para Instagram (4:5, 9:16) y labels de carga con la estrella animada ("✻ Thinking…", también con copo para diciembre). Úsala para crear, replicar o regenerar una animación de Clawd, un efecto o un label de carga. Lo terminado se guarda y se entrega desde la skill clawd-biblioteca.
+description: Generador de animaciones de Claude — pixel art de Clawd (poses medidas, motor por fotogramas, réplica desde código o video), animaciones nuevas de objetos y escenas inventadas desde lo que pide el prompt (piezas básicas + método, no una galería), efectos que se enciman sobre cualquier animación, MP4 listo para Instagram (4:5, 9:16) y labels de carga con la estrella animada ("✻ Thinking…", también con copo para diciembre). Úsala para crear desde un pedido, replicar o regenerar una animación pixel art, un efecto o un label de carga. Lo terminado se guarda y se entrega desde la skill clawd-biblioteca.
 ---
 
 # Clawd — generador de animaciones
@@ -110,6 +110,58 @@ o la carpeta de salida en claude.ai).
 - Comparativa lado a lado guardada junto a la animación.
 - Cada formato decodificado y mirado.
 
+## Crear desde el pedido (objetos y escenas)
+
+La skill **no escoge de una galería**. Cada pedido se convierte en una función
+`cuadro(t) -> pose` escrita con las piezas de `scripts/primitivas.py`, se
+muestrea con `por_tiempo()` y se exporta con `construir()`. Lo que ya existe
+(`pedido_*.py`, `efectos.py`) se lee como ejemplo de *cómo* se resolvió otro
+pedido, no se entrega tal cual salvo que el pedido sea idéntico.
+
+**Método**
+
+1. **Leer el pedido** y escribirlo arriba del archivo nuevo `scripts/pedido_<nombre>.py`,
+   en un docstring: objeto, acción, tono (calmado, enérgico, serio), destino
+   (lámina, reel, web) y duración. Si falta el destino, se pregunta.
+2. **Guion por tramos.** Repartir el ciclo en tiempos de 80 ms y anotar qué pasa
+   en cada tramo: entrada, acción principal, remate, pausa, regreso al inicio.
+   Toda acción tiene anticipación (se agacha, tiembla, duda) y asentamiento
+   (sobrepaso, rebote). Una pausa larga al final da tiempo de leer.
+3. **Retícula y paleta.** Lienzo en celdas pensando en el destino (4:5 para
+   lámina, 9:16 para reel; 40–80 celdas de ancho para un objeto, 80–100 para una
+   escena). Colores de `PALETA_BASE`; si hacen falta más, letras mayúsculas
+   nuevas con `fusionar_paletas()`. Sin tonos intermedios.
+4. **Dibujar por geometría, no a ojo.** `Rejilla` (rect, marco, línea, disco,
+   círculo, plantilla de texto, letra de 3x5) y `trazo_parcial()` para lo que
+   "se dibuja solo". Las piezas que giran se calculan (engranes, reloj de arena);
+   las que se teclean se escriben con la letra 3x5.
+5. **Tiempo con curvas.** `tramo(t, inicio, fin)` da el avance de cada acción y
+   las curvas le dan carácter: `suave` por defecto, `entra` para despegar o caer,
+   `sale` para llegar, `sobrepaso` para aparecer con energía, `rebote`, `pulso`
+   para latir y `parpadea` para cursores y focos.
+6. **Bucle exacto.** `cuadro(CICLO)` igual a `cuadro(0)`, o el último cuadro
+   encadena al primero. Comprobar con un assert, y `Rejilla.fuera == 0` para que
+   nada se corte.
+7. **Revisar antes de exportar.** `hoja_contactos(anim, paleta, 'x.png')` y
+   mirarla. Corregir al menos una vez: legibilidad, ritmo (¿se ve robótico?),
+   bordes. Luego `construir()` y, si va a redes, `--instagram 4:5` o `9:16`.
+
+Todos los `pedido_*.py` se corren igual:
+`python scripts/pedido_<nombre>.py <destino> [--fondo oscuro] [--escala N] [--instagram 4:5]`.
+
+| Ejemplo | Qué enseña |
+|---|---|
+| `pedido_cursor.py` | Teclear con ritmo humano, cursor que parpadea, salida de terminal |
+| `pedido_check.py` | Trazo que se dibuja y se borra en el mismo orden, rebote al final |
+| `pedido_grafica.py` | Barras escalonadas con sobrepaso, cifra que cuenta con la barra |
+| `pedido_foco.py` | Encender con titubeo, rayos que laten |
+| `pedido_cohete.py` | Cuenta regresiva, aceleración, estela, salir del cuadro y volver |
+| `pedido_engrane.py` | Geometría que gira con relación de dientes y bucle por simetría |
+| `pedido_lupa.py` | Aumento real dentro de un vidrio, trayectoria con duda |
+| `pedido_sobre.py` | Solapa que gira por capas, carta que sale con sobrepaso |
+| `pedido_reloj.py` | Arena que se conserva, giro de 180° que cierra el bucle |
+| `pedido_laboratorio.py` | Escena completa: pizarrón que se escribe solo, burbujas, mechero, y un hueco `ESPACIO_PERSONAJE` para encimar otra animación |
+
 ## Efectos de temporada (sin personaje)
 
 `scripts/efectos.py` genera por código, con semilla fija, efectos que no son
@@ -207,6 +259,8 @@ por piezas desde su geometría exacta: cada pieza con tamaño fijo, el cuerpo si
 | SVG → rejilla de texto | `scripts/transcribir_svg.py` |
 | Vectorizador de pixel art exacto | `scripts/vectorizar_pixelart.py` |
 | Labels de carga: script y especificación | `scripts/label_carga.py` · `references/labels-carga.md` |
+| Piezas básicas para crear desde el pedido | `scripts/primitivas.py` |
+| Ejemplos de pedidos resueltos | `scripts/pedido_*.py` |
 | Efectos de temporada y `superponer()` | `scripts/efectos.py` · pruebas `scripts/prueba_efectos.py` |
 | Pruebas del motor | `scripts/prueba_motor.py` |
 | Recetas | `scripts/clawd_caminando.py` · `clawd_saltando.py` · `clawd_confeti.py` · `clawd_paseo.py` · `clawd_paseo_arriba.py` · `clawd_pesas.py` · `clawd_bandera.py` |

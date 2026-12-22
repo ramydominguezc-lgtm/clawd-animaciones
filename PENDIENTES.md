@@ -25,6 +25,9 @@ Nada.
 | # | Qué | Nota |
 |---|---|---|
 | 5 | **Probar en la PC de Ramses** | Se probó en Linux (Pillow 13, numpy 2.5). En Windows: `python scripts\prueba_motor.py` y una receta grande (`clawd_paseo.py`) |
+| 7 | **Un solo `main` para los pedidos** | Cada `pedido_*.py` trae su copia de `escala_para`/`main`. Moverlo a `primitivas.py` cuando se apruebe la forma |
+| 8 | **`efectos.py` sobre `primitivas.py`** | `efectos.py` tiene su propia copia de `Rejilla` y `Cuadros`; unificar |
+| 9 | **Letra con minúsculas** | La letra 3x5 solo tiene mayúsculas (el comando sale como NPM RUN BUILD) |
 | 6 | **Rehacer el ZIP de las dos skills** | Cambiaron `animar_pixel.py`, `label_carga.py` y hay `efectos.py` |
 | 1 | **Probar en claude.ai real** | La adaptación web se probó simulando el entorno en Windows (sin ffmpeg ni fuentes de Windows). Falta subir los ZIP a claude.ai y confirmar allá qué trae el contenedor |
 | 2 | **Originales de Anthropic en X** | El artículo enlaza los 4 clips originales de @claudeai. Las réplicas salieron de la demo, que es a su vez una réplica. Compararlas contra los originales exige bajar los videos de X |
