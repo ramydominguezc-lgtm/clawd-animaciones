@@ -160,8 +160,8 @@ Todos los `pedido_*.py` se corren igual:
 | `pedido_lupa.py` | Aumento real dentro de un vidrio, trayectoria con duda |
 | `pedido_sobre.py` | Solapa que gira por capas, carta que sale con sobrepaso |
 | `pedido_reloj.py` | Arena que se conserva, giro de 180° que cierra el bucle |
-| `pedido_laboratorio.py` | Escena 16:9: pizarrón que se escribe solo, burbujas, mechero, y un hueco `ESPACIO_PERSONAJE` al centro para encimar otra animación |
-| `pedido_cientifico.py` | Personaje original (persona con bata, lentes y tubo de ensayo): respirar, parpadear, anticipar, reaccionar y celebrar; mide justo el hueco del laboratorio |
+| `pedido_laboratorio.py` | Escena 16:9: pizarrón que se escribe solo y un experimento conectado al centro (líquido que viaja por tubos de la mesa a un tanque) |
+| `pedido_laboratorio_microscopio.py` | La misma escena con un microscopio y un monitor donde las células se mueven y una se divide |
 
 ## Efectos de temporada (sin personaje)
 
