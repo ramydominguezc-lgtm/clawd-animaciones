@@ -1,6 +1,6 @@
 ---
 name: clawd-animaciones
-description: Generador de animaciones de Claude — pixel art de Clawd (poses medidas, motor por fotogramas, réplica desde código o video) y labels de carga con la estrella animada ("✻ Thinking…"). Úsala para crear, replicar o regenerar una animación de Clawd o un label de carga. Lo terminado se guarda y se entrega desde la skill clawd-biblioteca.
+description: Generador de animaciones de Claude — pixel art de Clawd (poses medidas, motor por fotogramas, réplica desde código o video), efectos pixel art de temporada (nieve, luces, regalo, chispas, copo, barra) que se enciman sobre cualquier animación, MP4 listo para Instagram (4:5, 9:16) y labels de carga con la estrella animada ("✻ Thinking…", también con copo para diciembre). Úsala para crear, replicar o regenerar una animación de Clawd, un efecto o un label de carga. Lo terminado se guarda y se entrega desde la skill clawd-biblioteca.
 ---
 
 # Clawd — generador de animaciones
@@ -104,10 +104,56 @@ Generar, desde la carpeta de esta skill: `python scripts/clawd_<accion>.py <dest
 o la carpeta de salida en claude.ai).
 
 **Verificación mínima antes de entregar:**
-- `SVG infieles: ninguno` en la salida del script.
+- `SVG infieles: ninguno` en la salida del script. Ya no depende de `cairosvg`:
+  si falta, `verificar()` usa un rasterizador propio que lee el formato de `a_svg()`.
 - IoU de silueta contra la fuente, con las diferencias explicadas en el `LEEME`.
 - Comparativa lado a lado guardada junto a la animación.
 - Cada formato decodificado y mirado.
+
+## Efectos de temporada (sin personaje)
+
+`scripts/efectos.py` genera por código, con semilla fija, efectos que no son
+personajes: `nieve` (3 capas con parallax), `luces` (guirnalda que parpadea),
+`regalo` (tiembla, salta la tapa, chispas), `chispas` (destellos en cruz),
+`copo_grande` (gira) y `barra_progreso` (bastón de caramelo). Cada uno devuelve
+una `Animacion` que se desempaca como `(poses, secuencia, lienzo)` y trae
+`tiempo_ms`. Todos cierran el bucle exacto y sus ciclos dividen a 96 tiempos.
+
+`superponer(base, efecto, dx, dy, detras=False)` encima dos animaciones: el ciclo
+dura el mínimo común múltiplo de las dos, y los cuadros repetidos se fusionan.
+Las dos tienen que usar el mismo `tiempo_ms` (`cambiar_tiempo()` convierte).
+Para meter un objeto *dentro* de la nieve: nieve lejana detrás
+(`solo_capas=(0, 1)`) y cercana delante (`solo_capas=(2,)`).
+
+Las tintas de `PALETA_NAVIDAD` van en mayúsculas para no chocar con las de las
+recetas (`#`, `%`, `@`). Para juntar paletas: `fusionar_paletas()`, que falla si
+dos colores comparten carácter.
+
+```
+python scripts/efectos.py nieve <destino>/nieve [--fondo oscuro] [--escala 12]
+python scripts/efectos.py --todos <destino>/efectos
+```
+
+## Instagram
+
+Instagram no acepta GIF ni HTML y un MP4 del tamaño del sprite sale diminuto o
+recortado. `exportar_instagram(ruta, poses, secuencia, paleta, formato='4:5')`
+pone la animación centrada en 1080×1350 (`4:5`, feed), 1080×1920 (`9:16`, reel)
+o 1080×1080 (`1:1`), con **escala entera** (en pixel art una escala con decimales
+deja celdas desiguales) y repite el ciclo hasta pasar `segundos_min` (6 por
+defecto). `posicion=(0.5, 0.12)` la sube, por ejemplo para una guirnalda arriba.
+
+Desde cualquier receta, sin tocarla: `CLAWD_INSTAGRAM=4:5,9:16 python scripts/clawd_<accion>.py <destino>`.
+
+## Atajos del motor (variables de entorno)
+
+| Variable | Qué hace |
+|---|---|
+| `CLAWD_FORMATOS=gif,webp` | Solo esos formatos. Para iterar rápido: el MP4 y los PNG son lo más lento |
+| `CLAWD_FONDO=oscuro` | Fondo del GIF y el MP4 sin editar la receta (`claro`, `oscuro` o `r,g,b`) |
+| `CLAWD_INSTAGRAM=9:16` | Además, el MP4 para Instagram |
+
+Formatos válidos: `png, svg, hoja, gif, webp, mp4, css, html`.
 
 ## Labels de carga (aparte del pixel art)
 
@@ -122,7 +168,15 @@ defecto). Antes de generar, revisar `labels/` en `clawd-biblioteca`: hay 10 hech
 ```
 python scripts/label_carga.py "Investigando" <destino>/labels [--modo pensando] [--tamano 64]
 python scripts/label_carga.py --predeterminados <destino>/labels
+python scripts/label_carga.py --lista "Revisando,Publicando" <destino>/labels
+python scripts/label_carga.py --navidad <destino>/labels-navidad
+python scripts/label_carga.py "Decorando" <destino>/labels --estrella copo
 ```
+
+`--navidad` saca 6 labels en español (Envolviendo, Decorando, Horneando,
+Brindando, Celebrando y Nevando) con `--estrella copo`: el mismo ritmo de la
+estrella de Claude Code, con copos (· ✧ ❆ ❅ ❄). El copo no es de Claude Code; es
+una variante propia de diciembre.
 
 Salen GIF y MP4 claro y oscuro, WebP transparente por tema y bloque HTML en vivo.
 
@@ -153,6 +207,8 @@ por piezas desde su geometría exacta: cada pieza con tamaño fijo, el cuerpo si
 | SVG → rejilla de texto | `scripts/transcribir_svg.py` |
 | Vectorizador de pixel art exacto | `scripts/vectorizar_pixelart.py` |
 | Labels de carga: script y especificación | `scripts/label_carga.py` · `references/labels-carga.md` |
+| Efectos de temporada y `superponer()` | `scripts/efectos.py` · pruebas `scripts/prueba_efectos.py` |
+| Pruebas del motor | `scripts/prueba_motor.py` |
 | Recetas | `scripts/clawd_caminando.py` · `clawd_saltando.py` · `clawd_confeti.py` · `clawd_paseo.py` · `clawd_paseo_arriba.py` · `clawd_pesas.py` · `clawd_bandera.py` |
 | Guía para quien pide (input, alcances, limitaciones) | `GUIA.md` |
 | Pendientes y decisiones abiertas | `PENDIENTES.md` |
@@ -161,7 +217,7 @@ Dependencias (en la PC de Ramses están todas; probado el 16/09/2026 desde una c
 - **Siempre:** Python 3 con Pillow y numpy.
 - **MP4:** `ffmpeg` en el PATH, o `pip install imageio-ffmpeg`. Sin ninguno, se
   avisa y salen los demás formatos.
-- **Verificar los SVG:** `cairosvg`. Si falta, se avisa y no se verifica.
+- **Verificar los SVG:** `cairosvg` si está; si no, el verificador propio del motor.
 - **Labels:** Cascadia Mono y Segoe UI Symbol de Windows, o las de `assets/fuentes/`
   (OFL, con sus licencias). Se usan solas.
 - **Replicar desde código (solo Claude Code):** Node, Chrome y `puppeteer-core`,
@@ -171,13 +227,19 @@ En Windows el comando es `python`; en claude.ai, `python3`.
 
 ## Formatos
 
-El motor escribe todos en cada corrida: WebP, GIF (crema y transparente), MP4,
+Antes de entregar algo hecho con el motor, correr `python scripts/prueba_motor.py`
+si se tocó `animar_pixel.py`.
+
+El motor escribe todos en cada corrida (o los de `CLAWD_FORMATOS`): WebP, GIF (crema y transparente), MP4,
 hoja de sprites + CSS, bloque HTML, y PNG/SVG por pose. La tabla de qué usar
 para cada destino está en `clawd-biblioteca`. Dos datos del motor:
 
 - **Tiempos:** se redondean de forma acumulada. El GIF, que solo admite
   centésimas, alterna 120 y 130 ms para que 125 ms dé 1 s exacto por cada 8
   cuadros.
+- **MP4:** los cuadros van crudos por la entrada de ffmpeg (sin PNG temporales).
+  Si el ancho o el alto en px es impar, se rellena a par con el color de fondo en
+  vez de fallar (H.264 los exige pares).
 - **Hoja de sprites:** si pasa de 16 384 px de ancho, se parte en filas y el CSS
   usa las dos coordenadas.
 

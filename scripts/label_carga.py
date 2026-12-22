@@ -30,6 +30,9 @@ Uso
     python label_carga.py "Investigando" DESTINO           un label propio
     python label_carga.py "Pensando" DESTINO --modo pensando
     python label_carga.py --predeterminados DESTINO         el juego base
+    python label_carga.py --navidad DESTINO                  juego de diciembre con copo
+    python label_carga.py --lista "Revisando,Publicando" DESTINO
+    python label_carga.py "Decorando" DESTINO --estrella copo
 
 Opcion --tamano N para la letra en px (default 40).
 
@@ -53,7 +56,7 @@ import unicodedata
 
 from PIL import Image, ImageDraw, ImageFont
 
-from animar_pixel import buscar_ffmpeg
+from animar_pixel import _mp4, buscar_ffmpeg
 
 FUENTES_SKILL = pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'fuentes'
 # la primera que exista: Windows primero (asi se hizo el juego base), luego las de la skill
@@ -63,6 +66,11 @@ FUENTE_ESTRELLA = next(str(f) for f in [pathlib.Path('C:/Windows/Fonts/seguisym.
                                         FUENTES_SKILL / 'NotoSansSymbols2-Regular.ttf'] if f.exists())
 ESTRELLA = ['\u00b7', '\u2722', '\u2733', '\u2736', '\u273b', '\u273d']
 CUADROS_ESTRELLA = ESTRELLA + ESTRELLA[::-1]
+# Variante de temporada: el mismo ritmo de ida y vuelta (12 cuadros, 120 ms) con
+# copos de nieve en vez de la estrella. Todos estan en Noto Sans Symbols 2 y en
+# Segoe UI Symbol. No es de Claude Code: es un juego propio para diciembre.
+COPO = ['\u00b7', '\u2727', '\u2746', '\u2745', '\u2744', '\u2744']
+ESTRELLAS = {'claude': CUADROS_ESTRELLA, 'copo': COPO + COPO[::-1]}
 MS_ESTRELLA = 120
 MS_BRILLO = {'solicitando': 50, 'pensando': 200}
 MUESTREO_MS = 20
@@ -89,30 +97,41 @@ PREDETERMINADOS = [
     ('Crafting', 'solicitando'),
 ]
 
+# Juego de temporada, en espanol y con el copo: para piezas de diciembre.
+NAVIDAD = [
+    ('Envolviendo', 'solicitando'),
+    ('Decorando', 'solicitando'),
+    ('Horneando', 'solicitando'),
+    ('Brindando', 'solicitando'),
+    ('Celebrando', 'solicitando'),
+    ('Nevando', 'pensando'),
+]
+
 
 def nombre_archivo(palabra):
     s = unicodedata.normalize('NFKD', palabra).encode('ascii', 'ignore').decode()
     return 'label-' + re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 
 
-def ciclo(largo, modo):
+def ciclo(largo, modo, cuadros=CUADROS_ESTRELLA):
     """(duracion del bucle en ms, paso del brillo en ms) con cierre exacto."""
     pasos = largo + 20
-    vuelta_estrella = MS_ESTRELLA * len(CUADROS_ESTRELLA)
+    vuelta_estrella = MS_ESTRELLA * len(cuadros)
     k = max(1, round(pasos * MS_BRILLO[modo] / vuelta_estrella))
     total = k * vuelta_estrella
     return total, total / pasos
 
 
-def estado(t, largo, modo, paso):
+def estado(t, largo, modo, paso, cuadros=CUADROS_ESTRELLA):
     """Indice de la estrella y posicion del brillo en el instante t (ms)."""
-    i_estrella = int(t // MS_ESTRELLA) % len(CUADROS_ESTRELLA)
+    i_estrella = int(t // MS_ESTRELLA) % len(cuadros)
     n = int(t // paso) % (largo + 20)
     brillo = n - 10 if modo == 'solicitando' else largo + 10 - n
     return i_estrella, brillo
 
 
-def render(palabra, modo, tema, tamano=40):
+def render(palabra, modo, tema, tamano=40, estrella='claude'):
+    cuadros_est = ESTRELLAS[estrella]
     texto = palabra + '\u2026'
     f_txt = ImageFont.truetype(FUENTE_TEXTO, tamano)
     f_est = ImageFont.truetype(FUENTE_ESTRELLA, tamano)
@@ -124,16 +143,16 @@ def render(palabra, modo, tema, tamano=40):
     ancho += ancho % 2
     alto += alto % 2
     base = margen + asc                          # linea base del texto
-    total, paso = ciclo(len(texto), modo)
+    total, paso = ciclo(len(texto), modo, cuadros_est)
     brillo_rgb = TEMAS[tema]['brillo']
     cuadros, tiempos = [], []
     for t in range(0, int(total), MUESTREO_MS):
-        i_est, g = estado(t, len(texto), modo, paso)
+        i_est, g = estado(t, len(texto), modo, paso, cuadros_est)
         im = Image.new('RGBA', (ancho, alto), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         # estrella centrada a lo ancho en su caja de 2 celdas y sobre la misma
         # linea base que el texto, como la pinta una terminal con fuente de respaldo
-        ch = CUADROS_ESTRELLA[i_est]
+        ch = cuadros_est[i_est]
         cx = margen + celda - f_est.getlength(ch) / 2
         d.text((cx, base), ch, font=f_est, fill=(*NARANJA, 255), anchor='ls')
         for i, c in enumerate(texto):
@@ -153,13 +172,13 @@ def _plano(im, fondo):
     return b.convert('RGB')
 
 
-def exportar(palabra, modo, destino, tamano=40):
-    nombre = nombre_archivo(palabra)
+def exportar(palabra, modo, destino, tamano=40, estrella='claude'):
+    nombre = nombre_archivo(palabra) + ('' if estrella == 'claude' else f'-{estrella}')
     carpeta = pathlib.Path(destino) / nombre
     carpeta.mkdir(parents=True, exist_ok=True)
     resumen = {}
     for tema, conf in TEMAS.items():
-        cuadros, tiempos, total = render(palabra, modo, tema, tamano)
+        cuadros, tiempos, total = render(palabra, modo, tema, tamano, estrella)
         base = carpeta / f'{nombre}-{tema}'
         planos = [_plano(c, conf['fondo']) for c in cuadros]
         # una sola paleta para todo el GIF: con paletas por cuadro el brillo parpadea
@@ -182,32 +201,31 @@ def exportar(palabra, modo, destino, tamano=40):
         if not ffmpeg and tema == 'claro':
             print('AVISO: sin ffmpeg no se generan los MP4 (pip install imageio-ffmpeg lo resuelve)')
         if ffmpeg:
-            tmp = carpeta / '_mp4'
-            tmp.mkdir(exist_ok=True)
-            k, t_acum = 0, 0
-            for p, t in zip(planos, tiempos):
-                t_acum += t
-                while k < round(t_acum * 50 / 1000):
-                    p.save(tmp / f'{k:05d}.png')
-                    k += 1
-            subprocess.run([ffmpeg, '-y', '-v', 'error', '-framerate', '50', '-i', str(tmp / '%05d.png'),
-                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', f'{base}.mp4'], check=True)
-            for f in tmp.iterdir():
-                f.unlink()
-            tmp.rmdir()
+            # cuadros crudos por la entrada de ffmpeg, sin PNG temporales
+            def video():
+                k, t_acum = 0, 0
+                for p, t in zip(planos, tiempos):
+                    t_acum += t
+                    dato = p.tobytes()
+                    while k < round(t_acum * 50 / 1000):
+                        yield dato
+                        k += 1
+            _mp4(ffmpeg, f'{base}.mp4', video(), planos[0].size, 50, crf=16,
+                 relleno=conf['fondo'])
         resumen[tema] = (len(cuadros), total, planos[0].size)
-    (carpeta / f'{nombre}-bloque.html').write_text(bloque(palabra, modo), encoding='utf-8', newline='\n')
+    (carpeta / f'{nombre}-bloque.html').write_text(bloque(palabra, modo, estrella), encoding='utf-8', newline='\n')
     return nombre, resumen
 
 
-def bloque(palabra, modo):
+def bloque(palabra, modo, estrella='claude'):
     """HTML autonomo: anima en vivo con la misma logica. Tema con data-tema."""
     texto = palabra + '\u2026'
-    total, paso = ciclo(len(texto), modo)
+    cuadros_est = ESTRELLAS[estrella]
+    total, paso = ciclo(len(texto), modo, cuadros_est)
     letras = ''.join(f'<span>{c}</span>' for c in texto)
-    cuadros = ''.join(CUADROS_ESTRELLA)
+    cuadros = ''.join(cuadros_est)
     return f'''<div class="label-carga" data-tema="claro" data-modo="{modo}">
-<span class="label-carga__estrella" aria-hidden="true">{CUADROS_ESTRELLA[0]}</span><span class="label-carga__texto">{letras}</span>
+<span class="label-carga__estrella" aria-hidden="true">{cuadros_est[0]}</span><span class="label-carga__texto">{letras}</span>
 </div>
 <style>
 .label-carga{{--naranja:rgb(215,119,87);--brillo:rgb(245,149,117);display:inline-flex;align-items:baseline;
@@ -248,18 +266,27 @@ def main():
                     help='solicitando: brillo de izquierda a derecha cada 50 ms (default). '
                          'pensando: de derecha a izquierda cada 200 ms.')
     ap.add_argument('--predeterminados', action='store_true', help='genera el juego base')
+    ap.add_argument('--navidad', action='store_true',
+                    help='juego de temporada en espanol (Envolviendo, Decorando…) con el copo')
+    ap.add_argument('--lista', help='varias palabras separadas por coma: "Investigando,Revisando"')
+    ap.add_argument('--estrella', choices=list(ESTRELLAS), default=None,
+                    help='claude (default, la de Claude Code) o copo (variante de diciembre)')
     ap.add_argument('--tamano', type=int, default=40,
                     help='tamano de letra en px (default 40: ~300 px de ancho para "Thinking…")')
     a = ap.parse_args()
-    if a.predeterminados:
+    if a.predeterminados or a.navidad:
         destino = a.palabra or a.destino
-        pedidos = PREDETERMINADOS
+        pedidos = PREDETERMINADOS if a.predeterminados else NAVIDAD
+    elif a.lista:
+        destino = a.palabra or a.destino
+        pedidos = [(x.strip(), a.modo) for x in a.lista.split(',') if x.strip()]
     elif a.palabra:
         destino, pedidos = a.destino, [(a.palabra, a.modo)]
     else:
         ap.error('falta la palabra o --predeterminados')
+    estrella = a.estrella or ('copo' if a.navidad else 'claude')
     for palabra, modo in pedidos:
-        nombre, r = exportar(palabra, modo, destino, a.tamano)
+        nombre, r = exportar(palabra, modo, destino, a.tamano, estrella)
         print(nombre, modo, {t: f'{n} cuadros, {tot / 1000:.2f} s, {tam[0]}x{tam[1]}' for t, (n, tot, tam) in r.items()})
 
 
